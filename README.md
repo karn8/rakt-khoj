@@ -1,0 +1,49 @@
+# Rakt Khoj
+
+Rakt Khoj is a voice-first prototype for finding blood services in India. Dictate a request with Wispr Flow, review the interpreted details and search public e-RaktKosh listings. The same conversation can check reported stock, look up blood centre contacts or find upcoming donation camps.
+
+## Run with Docker
+
+```sh
+docker compose up --build
+```
+
+Open [Rakt Khoj on localhost](http://localhost:3000). The main screen and **Try a demo** work with no account, API keys or `.env` file.
+
+For a local run with Node 24, use `npm ci`, `npm run build` and `npm start`. Run the stock validation checks with `npm test`.
+
+## Host the demo on Render
+
+Connect the GitHub repository to Render as a Blueprint. `render.yaml` deploys the existing Dockerfile as a free Singapore web service and checks `/api/health`. Open the assigned `onrender.com` URL and run **Try a demo** from start to finish. Render's free service can take time to wake after inactivity.
+
+The hosted demo works without secrets. To enable live dictation interpretation, set `GROQ_API_KEY` in the Render service's environment settings. Keep `.env` local. Live search also depends on e-RaktKosh being reachable from the hosted service.
+
+## Try the prototype
+
+1. Open **Try a demo** and choose **Try blood stock**. The example omits the component, so the app asks what the doctor's request says and keeps Search disabled.
+2. Choose **Say “packed red blood cells”**, review the details and confirm the search. The results are visibly fictional.
+3. Say **Government centres only** using the sample button. Confirm again, then change the blood group to B negative. The centre filter is preserved and the remaining listing shows that the reported quantity is below the request.
+
+Open **Try centre contacts** or **Try donation camps** for the other keyless walkthroughs.
+
+For live voice search, copy `.env.example` to `.env` and set `GROQ_API_KEY` locally. Restart the Node server or recreate the Compose container. Focus the dictation field and use the configured Wispr Flow shortcut. The app sends the inserted text after 700 ms without edits. Turn off **Auto-send dictation** to edit longer and submit manually. Answer clarifying questions by dictating again, then say **Confirm search**. Say **Read results** for a spoken summary. The browser receives text through the field, so a Wispr developer key is unnecessary.
+
+Try “Find blood centre contacts in Lucknow,” then “Find donation camps there this weekend.” Camps default to the next seven days, starting today in India, if no dates are supplied.
+
+Choose a voice language the first time you open the app. The picker offers English, Hindi, Hinglish, Bengali, Gujarati, Kannada, Malayalam, Marathi, Odia, Punjabi, Tamil, Telugu and Sanskrit. Hinglish shares the Hindi model. The selected language controls questions, confirmation and summaries. Its review card and source listings stay visible for checking exact details. Use the language button in the toolbar to change your choice.
+
+Spoken replies are on by default. Ninada runs the selected ONNX voice in the browser. The initial voice weights are about 28 MB plus the shared runtime. The browser remembers your selection and caches the weights when storage permits. Clearing site data clears both. If setup fails, retry it or use a matching device voice if available. Live interpretation and stock data still require their online services.
+
+Ninada's [runtime code](https://github.com/hemanth/ninada) is MIT and its [model weights](https://huggingface.co/gnumanth/ninada) are CC BY 4.0. The app fetches only the selected voice from a pinned model revision.
+
+The download dialog reports model bytes and can be dismissed while setup continues. The browser prefers Ninada’s lighter mobile model for each language and falls back to the Studio weights if the download fails. Fixed clarifications play bundled WAVs when available. When the confirmation instruction is bundled, Ninada synthesizes the request details and the player joins both parts before starting one continuous clip. `node scripts/render-prompts.mjs en hi` regenerates recordings for specific languages. Search results open on a separate screen before the worker generates their spoken summary. **Back to search** keeps the confirmed request and stops playback.
+
+## Data and dependencies
+
+- [Wispr Flow](https://wisprflow.ai/developers) handles speech input on the user's device. Rakt Khoj receives text and asks users to leave out patient names and IDs.
+- [Groq structured outputs](https://console.groq.com/docs/structured-outputs) turn the current dictation and previously interpreted filters into a search plan. The server validates location, group and component against the e-RaktKosh catalogue. Stock and centre details come directly from the data source, outside the model.
+- The Node server calls the read-only JSON endpoints used by the [e-RaktKosh public portal](https://eraktkosh.mohfw.gov.in/eraktkoshPortal/) for stock, centre contacts and camp schedules. It sends no patient identifiers, browser session cookies or credentials. These endpoints could change without notice.
+- Live results carry their source and report timestamps. Invalid quantities and test listings have unknown stock. Confirm stock and collection requirements with the centre and hospital team. The app provides lookup only.
+- If the government source or Groq is unavailable, the app shows the error and offers the official portal and a separate demo mode. Demo results appear only when selected explicitly.
+
+Conversation state lives in the current browser page. The app keeps no transcript or stock database. The Groq API receives the submitted transcript and structured search context for interpretation.

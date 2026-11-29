@@ -1,0 +1,7 @@
+services:
+  - type: web
+    name: rakt-khoj
+    runtime: docker
+    plan: free
+    region: singapore
+    healthCheckPath: /api/health
