@@ -1,5 +1,5 @@
-import { readFileSync } from 'node:fs';
-export const catalog = JSON.parse(readFileSync(new URL('./catalog.json', import.meta.url)));
+import catalogue from './catalog.json' with { type: 'json' };
+export const catalog = catalogue;
 export const tasks = ['stock', 'directory', 'camps'];
 export const emptyPlan = {
   task: 'stock', state: null, district: null, group: null, component: null,

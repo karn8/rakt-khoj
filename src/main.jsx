@@ -406,7 +406,10 @@ function App() {
     player.stop();
     await run('search', async () => {
       setResult(null);
-      const next = await post('search', { plan, demo });
+      const searchServer = () => post('search', { plan, demo });
+      const next = !demo && plan.task === 'stock'
+        ? await import('./stock-source.mjs').then(({ searchPublicStock }) => searchPublicStock(plan)).catch(searchServer)
+        : await searchServer();
       setResult(next);
       setScreen('results');
     });

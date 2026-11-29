@@ -42,7 +42,7 @@ The download dialog reports model bytes and can be dismissed while setup continu
 
 - [Wispr Flow](https://wisprflow.ai/developers) handles speech input on the user's device. Rakt Khoj receives text and asks users to leave out patient names and IDs.
 - [Groq structured outputs](https://console.groq.com/docs/structured-outputs) turn the current dictation and previously interpreted filters into a search plan. The server validates location, group and component against the e-RaktKosh catalogue. Stock and centre details come directly from the data source, outside the model.
-- The Node server calls the read-only JSON endpoints used by the [e-RaktKosh public portal](https://eraktkosh.mohfw.gov.in/eraktkoshPortal/) for stock, centre contacts and camp schedules. It sends no patient identifiers, browser session cookies or credentials. These endpoints could change without notice.
+- Live stock search uses the request made by the [official e-RaktKosh stock form](https://www.eraktkosh.mohfw.gov.in/BLDAHIMS/bloodbank/stockAvailability.cnt) from the browser. If it fails, the app retries from the Node server using the [public portal](https://eraktkosh.mohfw.gov.in/eraktkoshPortal/), which also supplies centre contacts and camp schedules. Lookups send only the required search filters and omit credentials. These endpoints could change without notice.
 - Live results carry their source and report timestamps. Invalid quantities and test listings have unknown stock. Confirm stock and collection requirements with the centre and hospital team. The app provides lookup only.
 - If the government source or Groq is unavailable, the app shows the error and offers the official portal and a separate demo mode. Demo results appear only when selected explicitly.
 
