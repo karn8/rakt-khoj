@@ -26,7 +26,7 @@ The hosted demo works without secrets. To enable live dictation interpretation, 
 
 Open **Try centre contacts** or **Try donation camps** for the other keyless walkthroughs.
 
-For live voice search, copy `.env.example` to `.env` and set `GROQ_API_KEY` locally. Restart the Node server or recreate the Compose container. Focus the dictation field and use the configured Wispr Flow shortcut. The app sends the inserted text after 700 ms without edits. Turn off **Auto-send dictation** to edit longer and submit manually. Answer clarifying questions by dictating again, then say **Confirm search**. Say **Read results** for a spoken summary. The browser receives text through the field, so a Wispr developer key is unnecessary.
+For live voice search, copy `.env.example` to `.env` and set `GROQ_API_KEY` locally. Restart the Node server or recreate the Compose container. Focus the dictation field and use the configured Wispr Flow shortcut. If Flow pastes the transcript, the app sends it after 700 ms without edits. Typed edits cancel the timer. Use Enter or **Send** for typed requests, or turn off **Auto-send pasted text** to review every request before sending. Answer clarifying questions by dictating again, then say **Confirm search**. Say **Read results** for a spoken summary. The browser receives text through the field, so a Wispr developer key is unnecessary.
 
 Try “Find blood centre contacts in Lucknow,” then “Find donation camps there this weekend.” Camps default to the next seven days, starting today in India, if no dates are supplied.
 

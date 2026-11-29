@@ -523,9 +523,13 @@ function App() {
             <div className="input-wrap">
               <textarea id="dictation" ref={input} value={draft} maxLength={3000} rows={2} readOnly={!!busy}
                 onPointerDown={player.unlock}
-                onChange={event => { setDraft(event.target.value); scheduleSend(event.currentTarget); }}
+                onChange={event => {
+                  setDraft(event.target.value);
+                  if (event.nativeEvent.inputType === 'insertFromPaste') scheduleSend(event.currentTarget);
+                  else cancelAutoSend();
+                }}
                 onCompositionStart={() => { composing.current = true; cancelAutoSend(); }}
-                onCompositionEnd={event => { composing.current = false; scheduleSend(event.currentTarget); }}
+                onCompositionEnd={() => { composing.current = false; }}
                 placeholder={plan ? 'Add a detail or correct your request' : 'Say what you need and where'}
                 onKeyDown={event => {
                   if (event.key === 'Escape') cancelAutoSend();
@@ -544,9 +548,9 @@ function App() {
               <label className="auto-send"><input type="checkbox" checked={autoSend} onChange={event => {
                 cancelAutoSend();
                 setAutoSend(event.target.checked);
-              }} /> Send automatically</label>
+              }} /> Auto-send pasted text</label>
               <span className="small muted" id="dictation-help">{plan && !missing.length ? <>Say <span lang={speechLocale(language)}>“{regional[language]?.confirm || (language === 'hi' ? 'खोज शुरू करो' : language === 'hinglish' ? 'सर्च करो' : 'confirm search')}”</span> when ready.</>
-                : autoSend ? 'Leave out patient names and IDs.' : 'Press Enter to send.'}</span>
+                : 'Press Enter to send. Leave out patient names and IDs.'}</span>
             </div>
           </form>}
           {plan && !missing.length && <a className="review-jump" href="#request-title">Review before searching <ArrowRight size={16} aria-hidden="true" /></a>}
