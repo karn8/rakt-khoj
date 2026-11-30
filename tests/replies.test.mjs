@@ -4,6 +4,15 @@ import { confirmationCue, normalizeVoiceText, readRequest, readResults, speechLo
 import { localCommand, regional, voiceLanguages } from '../src/voice-languages.mjs';
 import { replyLanguage } from '../server/language.mjs';
 
+test('Hindi and Hinglish confirmation variants trigger only for standalone commands', () => {
+  for (const phrase of ['khoj shuru kare', 'Khoj shuru karein.', '“खोज शुरू करें।”', 'खोज शुरू करे', 'खोज शुरू करो।', 'सर्च कीजिए।', 'search karo please', 'confirm the search']) {
+    assert.equal(localCommand(phrase, 'hi'), 'confirm', phrase);
+  }
+  for (const phrase of ['खोज शुरू करें या पहले ब्लड ग्रुप बदलें?', 'khoj shuru kare mat', 'please change to B negative', 'खोज शुरू मत करो']) {
+    assert.equal(localCommand(phrase, 'hi'), null, phrase);
+  }
+});
+
 test('short medical labels keep the active language and clear language switches take effect', () => {
   assert.equal(replyLanguage('PRBC.', 'en', 'hi'), 'hi');
   assert.equal(replyLanguage('Chandigarh mein blood centre ke phone numbers dikhao.', 'hi', 'hi'), 'hinglish');

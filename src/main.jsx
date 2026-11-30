@@ -378,7 +378,7 @@ function App() {
     player.unlock();
     const command = text.toLowerCase().replace(/[.!?।]+$/u, '').trim();
     const action = localCommand(text, language);
-    if (action === 'confirm' || /^(confirm (the )?search|search now|search (karo|karo please)|सर्च करो|सर्च कीजिए|खोज शुरू करो|खोज शुरू कीजिए)$/u.test(command)) {
+    if (action === 'confirm') {
       if (!plan || missing.length) {
         setError(t('finishRequest'));
         if (spokenReplies) replayRequest();

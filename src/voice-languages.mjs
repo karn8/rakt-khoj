@@ -90,11 +90,17 @@ export const regional = {
     'शून्यम् एकम् द्वे त्रीणि चत्वारि पञ्च षट् सप्त अष्ट नव'),
 };
 
-const normalizeCommand = text => text.normalize('NFC').trim().replace(/[.!?।॥]+$/u, '').trim().toLowerCase();
+const normalizeCommand = text => text.normalize('NFC').trim()
+  .replace(/^[“"‘']+|[.!?,।॥”"’']+$/gu, '').trim().replace(/\s+/gu, ' ').toLowerCase();
+const confirmEnglish = /^(confirm (the )?search|search now)$/u;
+const confirmRomanHindi = /^(?:khoj|search) (?:(?:shuru|shuroo),? )?(?:karo|kare|karen|karein|kariye|kijiye|kar do)(?: please)?$/u;
+const confirmHindi = /^(?:खोज (?:शुरू|शुरु) |(?:सर्च|खोज) )(?:करो|करे|करें|करिए|करिये|कीजिए|कीजिये|कर दो)$/u;
+
 export function localCommand(text, language) {
   const command = normalizeCommand(text);
   const profile = regional[language];
   if (profile && command === normalizeCommand(profile.confirm)) return 'confirm';
+  if (confirmEnglish.test(command) || confirmRomanHindi.test(command) || confirmHindi.test(command)) return 'confirm';
   if (profile && command === normalizeCommand(profile.read)) return 'results';
   return null;
 }
