@@ -8,22 +8,54 @@ import {
 } from './domain.mjs';
 import { normalizeDictationPlaces, replyLanguage } from './language.mjs';
 import { groqPatch } from './groq-json.mjs';
-try { process.loadEnvFile(); } catch (e) { if (e.code !== 'ENOENT') console.warn('Could not load .env. Use environment variables instead.'); }
+try {
+  process.loadEnvFile();
+} catch (error) {
+  if (error.code !== 'ENOENT') console.warn('Could not load .env. Use environment variables instead.');
+}
 const ROOT = resolve('dist');
 const SOURCE = 'https://eraktkosh.mohfw.gov.in/eraktkoshPortal/eraktkosh';
 const PORT = Number(process.env.PORT || 3000);
+const GROQ_MODEL = process.env.GROQ_MODEL || 'openai/gpt-oss-120b';
 const rates = new Map();
-function json(res, status, data) { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(data)); }
-async function body(req) {
-  let size = 0; const chunks = [];
-  for await (const c of req) { size += c.length; if (size > 100000) throw new Error('Request too large. Please use a shorter dictation.'); chunks.push(c); }
-  try { return JSON.parse(Buffer.concat(chunks).toString()); } catch { throw new Error('Invalid request. Please retry.'); }
+
+function json(res, status, data) {
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end(JSON.stringify(data));
 }
+
+async function body(req) {
+  let size = 0;
+  const chunks = [];
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > 100000) throw new Error('Request too large. Please use a shorter dictation.');
+    chunks.push(chunk);
+  }
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString());
+  } catch {
+    throw new Error('Invalid request. Please retry.');
+  }
+}
+
 function rateLimit(req, res) {
-  const key = req.socket.remoteAddress; const now = Date.now();
-  if (rates.size > 1000) for (const [k, v] of rates) if (now - v.start > 60000) rates.delete(k);
-  const bucket = rates.get(key); if (!bucket || now - bucket.start > 60000) { rates.set(key, { start: now, count: 1 }); return false; }
-  if (++bucket.count > 40) { json(res, 429, { error: 'Too many requests. Please wait a minute.' }); return true; } return false;
+  const address = req.socket.remoteAddress;
+  const now = Date.now();
+  if (rates.size > 1000) {
+    for (const [ip, bucket] of rates) {
+      if (now - bucket.start > 60000) rates.delete(ip);
+    }
+  }
+  const bucket = rates.get(address);
+  if (!bucket || now - bucket.start > 60000) {
+    rates.set(address, { start: now, count: 1 });
+    return false;
+  }
+  if (++bucket.count <= 40) return false;
+
+  json(res, 429, { error: 'Too many requests. Please wait a minute.' });
+  return true;
 }
 const planProperties = {
   task: { type: ['string', 'null'], enum: [...tasks, null] },
@@ -39,9 +71,12 @@ function interpretation(plan, reasoning, language = 'en') {
   return { plan, missing: missingFields(plan), reasoning, language };
 }
 async function reason(text, current, previousLanguage) {
-  if (!process.env.GROQ_API_KEY) { const e = new Error('Groq key is not set. Add GROQ_API_KEY to .env, or use the labelled demo walkthrough.'); e.status = 503; throw e; }
+  if (!process.env.GROQ_API_KEY) {
+    const error = new Error('Groq key is not set. Set GROQ_API_KEY or choose Try a demo.');
+    error.status = 503;
+    throw error;
+  }
   const today = indiaDate();
-  const model = process.env.GROQ_MODEL || 'openai/gpt-oss-120b';
   const rollingDates = rollingCampDates(text, today);
   const states = catalog.states.map(state => state.stateName).join(', ');
   const prompt = [
@@ -57,7 +92,7 @@ async function reason(text, current, previousLanguage) {
     `Current plan: ${JSON.stringify(current)}. States: ${states}.`,
   ].join('\n');
   const parsed = await groqPatch({
-    model,
+    model: GROQ_MODEL,
     key: process.env.GROQ_API_KEY,
     properties: planProperties,
     messages: [{ role: 'system', content: prompt }, { role: 'user', content: normalizeDictationPlaces(text) }],
@@ -97,7 +132,7 @@ async function search(plan, demo) {
     const response = await fetch(`${SOURCE}/${path}?${params}`, {
       signal: AbortSignal.timeout(15000), headers: { Accept: 'application/json' }, redirect: 'error',
     });
-    if (!response.ok) throw new Error('e-RaktKosh is unavailable. Retry or explicitly switch to the demo walkthrough.');
+    if (!response.ok) throw new Error('e-RaktKosh is unavailable. Try again or choose Try a demo.');
     rows = await response.json();
   }
   return {
@@ -113,11 +148,16 @@ const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://localhost');
     if (url.pathname.startsWith('/api/')) {
-      if (rateLimit(req,res)) return;
-      if (req.method === 'GET' && url.pathname === '/api/health') return json(res,200,{ok:true,groq:!!process.env.GROQ_API_KEY,wispr:'desktop',model:process.env.GROQ_MODEL||'openai/gpt-oss-120b'});
+      if (rateLimit(req, res)) return;
+      if (req.method === 'GET' && url.pathname === '/api/health') {
+        return json(res, 200, { ok: true, groq: Boolean(process.env.GROQ_API_KEY), wispr: 'desktop', model: GROQ_MODEL });
+      }
       if (req.method === 'POST' && url.pathname === '/api/interpret') {
-        const b=await body(req); if(typeof b.text!=='string'||!b.text.trim()||b.text.length>3000) throw new Error('Please dictate a request of up to 3,000 characters.');
-        return json(res,200,await reason(b.text,validatePlan(b.current||emptyPlan),b.language));
+        const { text, current, language } = await body(req);
+        if (typeof text !== 'string' || !text.trim() || text.length > 3000) {
+          throw new Error('Please dictate a request of up to 3,000 characters.');
+        }
+        return json(res, 200, await reason(text, validatePlan(current || emptyPlan), language));
       }
       if (req.method === 'POST' && url.pathname === '/api/demo') {
         const b = await body(req);
@@ -125,11 +165,11 @@ const server = http.createServer(async (req, res) => {
         const plan = demoPlan(b.step, validatePlan(b.current || emptyPlan));
         return json(res, 200, interpretation(plan, 'scripted-demo'));
       }
-      if(req.method==='POST'&&url.pathname==='/api/search') {
+      if (req.method === 'POST' && url.pathname === '/api/search') {
         const b = await body(req);
         return json(res, 200, await search(validatePlan(b.plan), b.demo === true));
       }
-      return json(res,404,{error:'Endpoint not found.'});
+      return json(res, 404, { error: 'Endpoint not found.' });
     }
     if(req.method!=='GET'&&req.method!=='HEAD') return json(res,405,{error:'Method not allowed.'});
     const relative=decodeURIComponent(url.pathname);let path=resolve(ROOT,`.${relative}`);
@@ -140,6 +180,12 @@ const server = http.createServer(async (req, res) => {
     const cacheControl = path.startsWith(resolve(ROOT, 'assets') + sep) ? 'public, max-age=31536000, immutable' : 'no-cache';
     res.writeHead(200, {'Content-Type': types[extname(path)] || 'application/octet-stream', 'Cache-Control': cacheControl});
     res.end(req.method === 'HEAD' ? undefined : file);
-  }catch(e){const known=/fetch failed|timeout|aborted/i.test(e.message);json(res,e.status||(known?502:400),{error:known?'Could not reach the service. Your previous results have not been refreshed. Retry, or use the explicitly labelled demo.':e.message});}
+  } catch (error) {
+    const connectionFailed = /fetch failed|timeout|aborted/i.test(error.message);
+    const message = connectionFailed
+      ? 'Could not reach the service. Previous results may be out of date. Try again or choose Try a demo.'
+      : error.message;
+    json(res, error.status || (connectionFailed ? 502 : 400), { error: message });
+  }
 });
 server.listen(PORT,'0.0.0.0',()=>console.log(`Rakt Khoj is running on http://localhost:${PORT}`));
