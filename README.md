@@ -30,7 +30,7 @@ For live voice search, copy `.env.example` to `.env` and set `GROQ_API_KEY` loca
 
 Try “Find blood centre contacts in Lucknow,” then “Find donation camps there this weekend.” Camps default to the next seven days, starting today in India, if no dates are supplied.
 
-Choose a voice language the first time you open the app. The picker offers English, Hindi, Hinglish, Bengali, Gujarati, Kannada, Malayalam, Marathi, Odia, Punjabi, Tamil, Telugu and Sanskrit. Hinglish shares the Hindi model. The selected language controls questions, confirmation and summaries. Its review card and source listings stay visible for checking exact details. Use the language button in the toolbar to change your choice.
+Choose a language the first time you open the app. The picker offers English, Hindi, Hinglish, Bengali, Gujarati, Kannada, Malayalam, Marathi, Odia, Punjabi, Tamil, Telugu and Sanskrit. Your choice changes the interface and spoken replies. Hinglish shares the Hindi voice model. Names and addresses supplied by e-RaktKosh and the official blood component labels remain as published. Use the language button in the header to change your choice.
 
 Spoken replies are on by default. Ninada runs the selected ONNX voice in the browser. The initial voice weights are about 28 MB plus the shared runtime. The browser remembers your selection and caches the weights when storage permits. Clearing site data clears both. If setup fails, retry it or use a matching device voice if available. Live interpretation and stock data still require their online services.
 

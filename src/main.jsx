@@ -6,9 +6,10 @@ import {
 } from 'lucide-react';
 import '@fontsource-variable/inter-tight';
 import './styles.css';
-import { bloodLabel, confirmationCue, dateRange, formatDate, freshness, locationLabel, normalizeVoiceText, readRequest, readResults, retryReply, speechLocale } from './replies.mjs';
+import { bloodLabel, confirmationCue, dateRange, formatDate, locationLabel, normalizeVoiceText, readRequest, readResults, retryReply, speechLocale } from './replies.mjs';
 import { languageById, localCommand, regional, voiceLanguages } from './voice-languages.mjs';
 import { createVoicePlayer } from './ninada-player.mjs';
+import { uiText } from './ui-language.mjs';
 
 const voicePreference = 'rakt-khoj.voice-language';
 function savedLanguage() {
@@ -18,7 +19,7 @@ function savedLanguage() {
   } catch { return null; }
 }
 
-function VoicePicker({ open, current, choose, dismiss }) {
+function VoicePicker({ open, current, choose, dismiss, t }) {
   const dialog = useRef(null);
   useEffect(() => {
     const element = dialog.current;
@@ -27,8 +28,8 @@ function VoicePicker({ open, current, choose, dismiss }) {
   }, [open]);
   return <dialog ref={dialog} className="voice-picker" aria-labelledby="voice-title"
     onCancel={event => { event.preventDefault(); if (current) dismiss(); }}>
-    <h2 id="voice-title">Choose a language for replies</h2>
-    <p className="muted">The app saves the voice on this device after a one-time download of 23–29 MB.</p>
+    <h2 id="voice-title">{t('chooseLanguage')}</h2>
+    <p className="muted">{t('languageHelp')}</p>
     <div className="voice-grid">
       {voiceLanguages.map(option => <button type="button" className="voice-option" key={option.id}
         aria-pressed={current === option.id} onClick={() => choose(option.id)}>
@@ -36,11 +37,11 @@ function VoicePicker({ open, current, choose, dismiss }) {
         {option.name !== option.label && <small>{option.name}</small>}
       </button>)}
     </div>
-    {current && <button type="button" className="secondary" onClick={dismiss}>Back to search</button>}
+    {current && <button type="button" className="secondary" onClick={dismiss}>{t('back')}</button>}
   </dialog>;
 }
 
-function VoiceDownload({ open, language, progress, dismiss }) {
+function VoiceDownload({ open, progress, dismiss, t }) {
   const dialog = useRef(null);
   useEffect(() => {
     if (open && !dialog.current.open) dialog.current.showModal();
@@ -51,14 +52,14 @@ function VoiceDownload({ open, language, progress, dismiss }) {
   const megabytes = (progress.loaded || 0) / (1024 * 1024);
   return <dialog ref={dialog} className="voice-picker download-dialog" aria-labelledby="download-title"
     onCancel={event => { event.preventDefault(); dismiss(); }}>
-    <h2 id="download-title">Preparing {languageById[language].name} audio</h2>
-    <p className="muted">You can search while the voice downloads.</p>
+    <h2 id="download-title">{t('preparing')}</h2>
+    <p className="muted">{t('progressHelp')}</p>
     <div className="download-progress">
-      <p>{complete ? 'Preparing the voice model…' : megabytes ? `${megabytes.toFixed(1)} MB downloaded` : 'Connecting to the download…'}
+      <p>{complete ? t('preparing') : megabytes ? t('downloaded', { size: megabytes.toFixed(1) }) : t('connecting')}
         {fraction !== null && <strong> {Math.round(fraction * 100)}%</strong>}</p>
-      <progress aria-label="Voice model download" max="1" value={complete ? 1 : fraction ?? undefined} />
+      <progress aria-label={t('download')} max="1" value={complete ? 1 : fraction ?? undefined} />
     </div>
-    <button className="secondary" type="button" onClick={dismiss}>Continue to search</button>
+    <button className="secondary" type="button" onClick={dismiss}>{t('continue')}</button>
   </dialog>;
 }
 
@@ -68,21 +69,10 @@ const official = {
   directory: 'https://www.eraktkosh.mohfw.gov.in/BLDAHIMS/bloodbank/nearbyBB.cnt',
   camps: 'https://www.eraktkosh.mohfw.gov.in/BLDAHIMS/bloodbank/campSchedule.cnt',
 };
-const tasks = { stock: 'Blood stock', directory: 'Blood centre contacts', camps: 'Donation camps' };
-const examples = [
-  'Find two units of O positive packed red blood cells in Chandigarh.',
-  'Show government centres only.',
-  'Actually, search for B negative instead.',
-];
 const demoUtterances = [
-  'I need two units of O positive blood in Chandigarh.',
-  examples[1],
-  examples[2],
-  'The request says packed red blood cells.',
-  'Find blood centre contacts in Chandigarh.',
-  'Find blood donation camps in Chandigarh this week.',
+  'demoExample', 'demoGovernmentExample', 'demoNegativeExample', 'demoComponentExample', 'demoDirectoryExample', 'demoCampsExample',
 ];
-const formatTime = value => new Intl.DateTimeFormat('en-IN', {
+const formatTime = (value, language) => new Intl.DateTimeFormat(speechLocale(language), {
   dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kolkata',
 }).format(new Date(value));
 
@@ -98,114 +88,113 @@ async function post(path, data) {
   return payload;
 }
 
-function RequestCard({ plan, missing, demo, busy, search, replay }) {
+function RequestCard({ plan, missing, demo, busy, search, replay, t, language }) {
   const location = locationLabel(plan);
   const stock = !plan || plan.task === 'stock';
   const fields = stock ? [
-    ['Location', location],
-    ['Component', plan?.component], ['Units', plan?.units],
-    ['Centre type', plan && (plan.governmentOnly ? 'Government only' : 'All types')],
+    ['location', location],
+    ['component', plan?.component], ['units', plan?.units],
+    ['centreType', plan && t(plan.governmentOnly ? 'government' : 'all')],
   ] : [
-    ['Search', tasks[plan.task]], ['Location', location],
-    ...(plan.task === 'camps' ? [['Dates', dateRange(plan)]] : []),
+    ['search', t(plan.task)], ['location', location],
+    ...(plan.task === 'camps' ? [['dates', dateRange(plan, language)]] : []),
   ];
   const ready = plan && !missing.length;
 
   return <section className="panel request" aria-labelledby="request-title" aria-busy={busy === 'search'}>
     <div className="section-title">
-      <h2 id="request-title" tabIndex={-1}>Review your request</h2>
-      {plan && <button className="icon-button" type="button" aria-label="Read request aloud" title="Read request aloud" onClick={replay}>
+      <h2 id="request-title" tabIndex={-1}>{t('review')}</h2>
+      {plan && <button className="icon-button" type="button" aria-label={t('readRequest')} title={t('readRequest')} onClick={replay}>
         <Volume2 size={18} aria-hidden="true" />
       </button>}
     </div>
-    <p className="request-state" role="status">{ready ? <><Check size={16} aria-hidden="true" /> Ready to search</>
-      : plan ? 'Answer the question to complete the request.' : 'Your search details will appear here as you speak.'}</p>
+    <p className="request-state" role="status">{ready && <Check size={16} aria-hidden="true" />}{t(ready ? 'ready' : plan ? 'complete' : 'waiting')}</p>
     {stock && <div className="request-group">
       <div className="group-mark">{plan?.group ? bloodLabel(plan.group) : <Droplet size={23} strokeWidth={1.65} aria-hidden="true" />}</div>
-      <div><strong>Blood group</strong>{!plan?.group && <span className="small muted">Not provided yet</span>}</div>
+      <div><strong>{t('group')}</strong>{!plan?.group && <span className="small muted">{t('missing')}</span>}</div>
     </div>}
     <dl className="facts">
-      {fields.map(([label, value]) => <div key={label}><dt>{label}</dt><dd className={value ? undefined : 'muted'}>{value || '—'}</dd></div>)}
+      {fields.map(([label, value]) => <div key={label}><dt>{t(label)}</dt><dd className={value ? undefined : 'muted'}>{value || '—'}</dd></div>)}
     </dl>
-    {ready && stock && !plan.units && <p className="small muted">No quantity specified. Results will show the reported stock for this group.</p>}
+    {ready && stock && !plan.units && <p className="small muted">{t('noQuantity')}</p>}
     <div className="request-actions">
       <button className="primary" type="button" disabled={!ready || !!busy} onClick={search}>
         {busy === 'search' ? <LoaderCircle className="spin" size={17} /> : <Search size={17} />}
-        {busy === 'search' ? 'Searching…' : demo ? 'Confirm & search demo' : 'Confirm & search'}
+        {t(busy === 'search' ? 'searching' : demo ? 'confirmDemo' : 'confirm')}
       </button>
     </div>
   </section>;
 }
 
-function CentreCard({ centre, demo, units }) {
-  const stock = centre.stock === null ? 'Stock unknown' : centre.stock === 0 ? 'No stock reported' : null;
-  const warnings = centre.warnings.filter(warning => !['Update time is missing or invalid.', 'Stock report is more than 24 hours old.'].includes(warning));
+function CentreCard({ centre, demo, units, t, language }) {
+  const stock = centre.stock === null ? t('unknownStock') : centre.stock === 0 ? t('noStock') : null;
+  const warnings = centre.warnings.flatMap(warning => {
+    if (warning === 'Source marks this as a demo or test listing.') return [t('warningTest')];
+    if (warning === 'Source contains an invalid stock value.') return [t('warningInvalid')];
+    return [];
+  });
   return <article className="centre">
     <div className="centre-main">
       <p className="small muted category">{centre.category}</p>
       <h3>{centre.name}</h3>
       <p className="address"><MapPin size={16} aria-hidden="true" />{centre.address}</p>
-      <p className="stamp"><Clock3 size={16} aria-hidden="true" />{centre.updatedAt ? `${formatTime(centre.updatedAt)} IST · ${freshness[centre.freshness]}` : 'Report time unavailable'}</p>
+      <p className="stamp"><Clock3 size={16} aria-hidden="true" />{centre.updatedAt ? `${formatTime(centre.updatedAt, language)} IST · ${t(centre.freshness)}` : t('noReportTime')}</p>
       {warnings.length > 0 && <ul className="issues">{warnings.map(warning => <li key={warning}>{warning}</li>)}</ul>}
     </div>
     <div className="centre-stock">
-      {stock ? <strong>{stock}</strong> : <span className="stock-count"><strong>{centre.stock}</strong> reported {centre.stock === 1 ? 'unit' : 'units'}</span>}
-      {centre.stock > 0 && units && centre.stock < units && <p className="small muted">Below the requested quantity</p>}
-      {!demo && centre.phone && !centre.suspicious && <a className="call" href={'tel:' + centre.phone.replace(/[^\d+]/g, '')} aria-label={`Call ${centre.name} at ${centre.phone}`}>
+      {stock ? <strong>{stock}</strong> : <span className="stock-count"><strong>{centre.stock}</strong>{t(centre.stock === 1 ? 'reportedUnit' : 'reportedUnits')}</span>}
+      {centre.stock > 0 && units && centre.stock < units && <p className="small muted">{t('below')}</p>}
+      {!demo && centre.phone && !centre.suspicious && <a className="call" href={'tel:' + centre.phone.replace(/[^\d+]/g, '')} aria-label={t('call', { name: centre.name, phone: centre.phone })}>
         <Phone size={16} aria-hidden="true" /><span>{centre.phone}</span>
       </a>}
     </div>
   </article>;
 }
 
-function DiscoveryCard({ centre, plan, demo }) {
+function DiscoveryCard({ centre, plan, demo, t, language }) {
   return <article className="centre">
     <div className="centre-heading"><h3>{centre.name}</h3></div>
     {plan.task === 'camps' ? <>
-      <p className="stamp"><CalendarDays size={16} aria-hidden="true" />{formatDate(centre.date)}{centre.time && ` · ${centre.time} IST`}</p>
+      <p className="stamp"><CalendarDays size={16} aria-hidden="true" />{formatDate(centre.date, language)}{centre.time && ` · ${centre.time} IST`}</p>
       {centre.venue && <p className="address"><MapPin size={16} aria-hidden="true" />{centre.venue}</p>}
-      {centre.host && <p className="small muted">Blood centre: {centre.host}</p>}
+      {centre.host && <p className="small muted">{t('centre')} · {centre.host}</p>}
     </> : <p className="address"><MapPin size={16} aria-hidden="true" />{locationLabel(plan)}</p>}
     {!demo && (centre.phone
       ? <a className="call" href={'tel:' + centre.phone.replace(/[^\d+]/g, '')}><Phone size={16} />{centre.phone}</a>
-      : <p className="small muted">Phone number unavailable.</p>)}
+      : <p className="small muted">{t('noPhone')}</p>)}
   </article>;
 }
 
-function Results({ result, replay }) {
+function Results({ result, replay, t, language }) {
   if (!result) return null;
   const demo = result.source === 'demo';
   const { plan, centres } = result;
   const stock = plan.task === 'stock';
   const details = stock ? [locationLabel(plan), bloodLabel(plan.group), plan.component]
-    : [locationLabel(plan), plan.task === 'camps' ? dateRange(plan) : null].filter(Boolean);
-  const notice = demo ? 'These records are fictional.' : {
-    stock: 'Call the blood centre with your hospital team to confirm stock and collection requirements.',
-    directory: 'Contact listings do not show stock. Call the centre to confirm services and opening hours.',
-    camps: 'Confirm the schedule and venue with the organiser before travelling.',
-  }[plan.task];
+    : [locationLabel(plan), plan.task === 'camps' ? dateRange(plan, language) : null].filter(Boolean);
+  const notice = t(demo ? 'fictional' : `${plan.task}Note`);
   return <section className="results" aria-labelledby="results-title">
     <div className="section-title results-title">
-      <div><h1 id="results-title" tabIndex="-1">{stock ? 'Search results' : tasks[plan.task]}</h1>
+      <div><h1 id="results-title" tabIndex="-1">{t(stock ? 'results' : plan.task)}</h1>
         <p className="muted">{details.join(' · ')}</p>
       </div>
       <div className="result-actions">
-        <span className={demo ? 'demo-label' : 'small muted'}>{demo ? 'Fictional demo data' : 'Source: e-RaktKosh'}</span>
-        <button className="icon-button" type="button" aria-label="Read results aloud" title="Read results aloud" onClick={replay}><Volume2 size={18} aria-hidden="true" /></button>
+        <span className={demo ? 'demo-label' : 'small muted'}>{t(demo ? 'fictional' : 'source')}</span>
+        <button className="icon-button" type="button" aria-label={t('readResults')} title={t('readResults')} onClick={replay}><Volume2 size={18} aria-hidden="true" /></button>
       </div>
     </div>
-    <div className="result-note">
+    {!demo && <div className="result-note">
       <Info size={18} aria-hidden="true" />
-      <div>{notice}{!demo && <> <a href={official[plan.task]} target="_blank" rel="noreferrer">View on e-RaktKosh</a>.</>}</div>
-    </div>
-    <div className="result-meta"><strong>{centres.length} {centres.length === 1 ? 'listing' : 'listings'}</strong>
-      {!demo && <span className="small muted">Retrieved {formatTime(result.fetchedAt)} IST</span>}
+      <div>{notice}{!demo && <> <a href={official[plan.task]} target="_blank" rel="noreferrer">{t('viewSource')}</a>.</>}</div>
+    </div>}
+    <div className="result-meta"><strong>{t(centres.length === 1 ? 'listing' : 'listings', { count: centres.length })}</strong>
+      {!demo && <span className="small muted">{t('retrieved', { time: formatTime(result.fetchedAt, language) })}</span>}
     </div>
     {centres.length ? <div className={stock ? 'centre-grid stock-list' : 'centre-grid'}>
       {centres.map((centre, index) => stock
-        ? <CentreCard key={centre.id + ':' + index} centre={centre} demo={demo} units={plan.units} />
-        : <DiscoveryCard key={centre.id + ':' + index} centre={centre} demo={demo} plan={plan} />)}
-    </div> : <p className="empty">{plan.task === 'camps' ? 'No camps were listed for those dates. Try a wider date range or another location.' : 'No centres were returned for this search. Try another location or open e-RaktKosh.'}</p>}
+        ? <CentreCard key={centre.id + ':' + index} centre={centre} demo={demo} units={plan.units} t={t} language={language} />
+        : <DiscoveryCard key={centre.id + ':' + index} centre={centre} demo={demo} plan={plan} t={t} language={language} />)}
+    </div> : <p className="empty">{t(plan.task === 'camps' ? 'noCamps' : 'noCentres')}</p>}
   </section>;
 }
 
@@ -219,7 +208,7 @@ function App() {
   const [autoSend, setAutoSend] = useState(true);
   const [busy, setBusy] = useState(null);
   const [spokenReplies, setSpokenReplies] = useState(true);
-  const [chosenLanguage, setChosenLanguage] = useState(() => savedLanguage() || 'en');
+  const [chosenLanguage, setChosenLanguage] = useState(savedLanguage);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [voiceState, setVoiceState] = useState('loading');
   const [downloadDismissed, setDownloadDismissed] = useState(true);
@@ -237,6 +226,13 @@ function App() {
   const composing = useRef(false);
   const demo = mode === 'demo';
   const language = chosenLanguage || 'en';
+  const t = uiText(language);
+  const confirmCommand = regional[language]?.confirm || (language === 'hi' ? 'खोज शुरू करो' : language === 'hinglish' ? 'सर्च करो' : 'confirm search');
+
+  useEffect(() => {
+    document.documentElement.lang = speechLocale(language);
+    document.title = `Rakt Khoj · ${uiText(language)('title')}`;
+  }, [language]);
 
   function cancelAutoSend() {
     clearTimeout(sendTimer.current);
@@ -281,6 +277,7 @@ function App() {
     player.stop();
     player.unlock();
     setAudioNotice('');
+    setError('');
     if (id !== chosenLanguage) {
       setVoiceState('loading');
       setVoiceProgress({ stage: 'download' });
@@ -294,7 +291,7 @@ function App() {
   function deviceSpeech(value, replyLanguage) {
     const synthesis = window.speechSynthesis;
     if (!synthesis) {
-      setAudioNotice('Audio is unavailable on this device. Search details are still on screen.');
+      setAudioNotice(t('audioUnavailable'));
       return;
     }
     const locale = speechLocale(replyLanguage);
@@ -304,7 +301,7 @@ function App() {
       || matching.find(item => item.localService) || matching.find(item => item.lang === locale) || matching[0];
     synthesis.cancel();
     if (voices.length && !voice && replyLanguage !== 'en') {
-      setAudioNotice(`This device has no matching ${languageById[replyLanguage].name} voice. Retry the Ninada download to hear replies.`);
+      setAudioNotice(t('noVoice'));
       return;
     }
     const message = new SpeechSynthesisUtterance(value);
@@ -312,7 +309,7 @@ function App() {
     if (voice) message.voice = voice;
     message.onerror = event => {
       if (['interrupted', 'canceled'].includes(event.error)) return;
-      setAudioNotice('Audio could not play. Select the speaker button to retry.');
+      setAudioNotice(t('audioFailed'));
     };
     synthesis.speak(message);
   }
@@ -345,7 +342,7 @@ function App() {
     setBusy(action);
     try { await task(); }
     catch (e) {
-      const message = e.message || 'Please try again.';
+      const message = language === 'en' && e.message ? e.message : t(action === 'search' ? 'searchFailed' : 'requestFailed');
       setError(message);
       if (spokenReplies) speak(retryReply(replyLanguage), replyLanguage, 'retry');
     }
@@ -383,7 +380,7 @@ function App() {
     const action = localCommand(text, language);
     if (action === 'confirm' || /^(confirm (the )?search|search now|search (karo|karo please)|सर्च करो|सर्च कीजिए|खोज शुरू करो|खोज शुरू कीजिए)$/u.test(command)) {
       if (!plan || missing.length) {
-        setError('Complete the request before confirming the search.');
+        setError(t('finishRequest'));
         if (spokenReplies) replayRequest();
         return;
       }
@@ -394,7 +391,7 @@ function App() {
     }
     if (action === 'results' || /^(read (the )?(results|request)( aloud)?|(results?|request) (padho|padh do|sunao)|नतीजे (पढ़ो|सुनाओ)|रिज़ल्ट (पढ़ो|सुनाओ)|अनुरोध (पढ़ो|सुनाओ))$/u.test(command)) {
       const readPlan = /request|अनुरोध/u.test(command);
-      if (!(readPlan ? plan : result)) { setError(readPlan ? 'Dictate a request first.' : 'Run a search first.'); return; }
+      if (!(readPlan ? plan : result)) { setError(t(readPlan ? 'dictateFirst' : 'searchFirst')); return; }
       setDraft('');
       setError('');
       if (readPlan) replayRequest();
@@ -412,7 +409,7 @@ function App() {
     player.unlock();
     return run('interpret', async () => {
       const data = await post('demo', { step, current: plan });
-      applyInterpretation(demoUtterances[step], data);
+      applyInterpretation(t(demoUtterances[step]), data);
     });
   }
 
@@ -456,70 +453,70 @@ function App() {
   }
 
   return <>
-    <VoicePicker open={pickerOpen} current={chosenLanguage} choose={chooseLanguage} dismiss={() => setPickerOpen(false)} />
-    <VoiceDownload open={!pickerOpen && voiceState === 'loading' && !downloadDismissed}
-      language={language} progress={voiceProgress} dismiss={() => setDownloadDismissed(true)} />
+    <VoicePicker open={!chosenLanguage || pickerOpen} current={chosenLanguage} choose={chooseLanguage} dismiss={() => setPickerOpen(false)} t={t} />
+    <VoiceDownload open={!!chosenLanguage && !pickerOpen && voiceState === 'loading' && !downloadDismissed}
+      progress={voiceProgress} dismiss={() => setDownloadDismissed(true)} t={t} />
     <header className="topbar"><div className="top-inner">
-      <a className="brand" href="/" aria-label="Rakt Khoj home"><span className="brand-icon"><Droplet size={21} aria-hidden="true" /></span>Rakt Khoj</a>
-      <div className="toolbar-actions" role="group" aria-label="Voice settings">
-        <button type="button" className="reset language-button" disabled={!!busy} aria-label={`Change voice language, ${languageById[language].name}`} onClick={() => { cancelAutoSend(); setPickerOpen(true); }}>
-          <Languages size={18} aria-hidden="true" /> {languageById[language].name}<ChevronDown size={16} aria-hidden="true" />
+      <a className="brand" href="/"><span className="brand-icon"><Droplet size={21} aria-hidden="true" /></span>Rakt Khoj</a>
+      <div className="toolbar-actions" role="group" aria-label={t('voiceSettings')}>
+        <button type="button" className="reset language-button" disabled={!!busy} aria-label={`${t('changeLanguage')}, ${languageById[language].label}`} onClick={() => { cancelAutoSend(); setPickerOpen(true); }}>
+          <Languages size={18} aria-hidden="true" /> {languageById[language].label}<ChevronDown size={16} aria-hidden="true" />
         </button>
-        <button type="button" className="reset audio-toggle" aria-label="Spoken replies" title={spokenReplies ? 'Mute spoken replies' : 'Turn on spoken replies'} aria-pressed={spokenReplies} onClick={() => {
+        <button type="button" className="reset audio-toggle" aria-label={t('spokenReplies')} title={t(spokenReplies ? 'mute' : 'unmute')} aria-pressed={spokenReplies} onClick={() => {
           if (spokenReplies) player.stop();
           else player.unlock();
           setSpokenReplies(!spokenReplies);
-        }}>{spokenReplies ? <Volume2 size={18} aria-hidden="true" /> : <VolumeX size={18} aria-hidden="true" />}<span>{spokenReplies ? 'Audio on' : 'Audio off'}</span></button>
+        }}>{spokenReplies ? <Volume2 size={18} aria-hidden="true" /> : <VolumeX size={18} aria-hidden="true" />}<span>{t(spokenReplies ? 'audioOn' : 'audioOff')}</span></button>
       </div>
     </div></header>
     <main>
       {screen === 'results' && result ? <div className="results-screen">
         <div className="results-nav">
-          <button type="button" className="secondary" onClick={backToSearch}><ArrowLeft size={17} /> Back to search</button>
+          <button type="button" className="secondary" onClick={backToSearch}><ArrowLeft size={17} aria-hidden="true" /> {t('back')}</button>
         </div>
-        <Results result={result} replay={replayResults} />
+        <Results result={result} replay={replayResults} t={t} language={language} />
         {audioNotice && <div className="error" role="status">{audioNotice}</div>}
       </div> : <>
       <section className="intro" aria-labelledby="page-title">
-        <h1 id="page-title">Find blood stock</h1>
-        <p>Say what your hospital requested, then check reported stock at blood centres in India.</p>
+        <h1 id="page-title">{t('title')}</h1>
+        <p>{t('intro')}</p>
       </section>
       <div className="toolbar">
-        <div className="modes" role="group" aria-label="Search mode">
-          <button type="button" aria-pressed={!demo} disabled={!!busy} onClick={() => demo && reset('live')}>Live search</button>
-          <button type="button" aria-pressed={demo} disabled={!!busy} onClick={() => !demo && reset('demo')}>Try a demo</button>
+        <div className="modes" role="group" aria-label={t('mode')}>
+          <button type="button" aria-pressed={!demo} disabled={!!busy} onClick={() => demo && reset('live')}>{t('live')}</button>
+          <button type="button" aria-pressed={demo} disabled={!!busy} onClick={() => !demo && reset('demo')}>{t('demo')}</button>
         </div>
         <div className="toolbar-actions">
-          {turns.length > 0 && <button type="button" className="reset" disabled={!!busy} onClick={() => reset()}><RotateCcw size={16} /> Start over</button>}
+          {turns.length > 0 && <button type="button" className="reset" disabled={!!busy} onClick={() => reset()}><RotateCcw size={16} aria-hidden="true" /> {t('reset')}</button>}
         </div>
       </div>
       <div className="workspace">
         <section className="panel conversation" aria-labelledby="conversation-title" aria-busy={busy === 'interpret'}>
           <div className="conversation-heading">
             <span className="wave"><AudioLines size={22} strokeWidth={1.65} aria-hidden="true" /></span>
-            <div><h2 id="conversation-title" tabIndex={-1}>{demo ? 'Try a sample request' : 'What are you looking for?'}</h2>
-              <p className="small muted">{demo ? 'The demo uses fictional results.' : 'Use your Wispr Flow shortcut in the field below.'}</p></div>
+            <div><h2 id="conversation-title" tabIndex={-1}>{t(demo ? 'demoRequest' : 'conversation')}</h2>
+              <p className="small muted">{t(demo ? 'fictional' : 'shortcut')}</p></div>
           </div>
-          {turns.length > 0 && <div className="turns" ref={turnList} role="log" aria-label="Search conversation" aria-live="polite" tabIndex={0}>
+          {turns.length > 0 && <div className="turns" ref={turnList} role="log" aria-label={t('log')} aria-live="polite" tabIndex={0}>
             {turns.map((turn, index) => <div className="turn" key={index}>
-              <div className="utterance"><span className="speaker">You</span><p>{turn.text}</p></div>
+              <div className="utterance"><span className="speaker">{t('you')}</span><p>{turn.text}</p></div>
               <div className="reply"><span className="speaker">Rakt Khoj</span><p lang={speechLocale(turn.language)}>{turn.reply}</p></div>
             </div>)}
           </div>}
           {demo ? <div className="demo-controls">
             <div className="demo-buttons">
               {!plan && <>
-                <button className="primary" type="button" disabled={!!busy} onClick={() => sample(0)}>Try blood stock <ArrowRight size={16} /></button>
-                <button className="secondary" type="button" disabled={!!busy} onClick={() => sample(4)}>Try centre contacts</button>
-                <button className="secondary" type="button" disabled={!!busy} onClick={() => sample(5)}>Try donation camps</button>
+                <button className="primary" type="button" disabled={!!busy} onClick={() => sample(0)}>{t('demoStock')} <ArrowRight size={16} aria-hidden="true" /></button>
+                <button className="secondary" type="button" disabled={!!busy} onClick={() => sample(4)}>{t('demoContacts')}</button>
+                <button className="secondary" type="button" disabled={!!busy} onClick={() => sample(5)}>{t('demoCamps')}</button>
               </>}
-              {plan && missing.length > 0 && <button className="primary" type="button" disabled={!!busy} onClick={() => sample(3)}>Say “packed red blood cells” <ArrowRight size={16} /></button>}
-              {plan?.task === 'stock' && !missing.length && <button className="secondary" type="button" disabled={!!busy || plan.governmentOnly} onClick={() => sample(1)}>Government centres only</button>}
-              {plan?.task === 'stock' && !missing.length && <button className="secondary" type="button" disabled={!!busy || plan.group === 'B-Ve'} onClick={() => sample(2)}>Change to B negative</button>}
+              {plan && missing.length > 0 && <button className="primary" type="button" disabled={!!busy} onClick={() => sample(3)}>{t('demoComponent')} <ArrowRight size={16} aria-hidden="true" /></button>}
+              {plan?.task === 'stock' && !missing.length && <button className="secondary" type="button" disabled={!!busy || plan.governmentOnly} onClick={() => sample(1)}>{t('demoGovernment')}</button>}
+              {plan?.task === 'stock' && !missing.length && <button className="secondary" type="button" disabled={!!busy || plan.group === 'B-Ve'} onClick={() => sample(2)}>{t('demoNegative')}</button>}
             </div>
           </div> : <form onSubmit={submit} className="composer">
-            {health?.groq === false && <div className="key-note"><Info size={16} aria-hidden="true" /><span>Live dictation is unavailable right now. <button type="button" className="text-button" onClick={() => reset('demo')}>Try the demo</button></span></div>}
-            <label className="sr-only" htmlFor="dictation">{plan ? 'Dictate a correction or answer' : 'Dictate with Wispr Flow'}</label>
+            {health?.groq === false && <div className="key-note"><Info size={16} aria-hidden="true" /><span>{t('liveUnavailable')} <button type="button" className="text-button" onClick={() => reset('demo')}>{t('demo')}</button></span></div>}
+            <label className="sr-only" htmlFor="dictation">{t(plan ? 'answer' : 'dictation')}</label>
             <div className="input-wrap">
               <textarea id="dictation" ref={input} value={draft} maxLength={3000} rows={2} readOnly={!!busy}
                 onPointerDown={player.unlock}
@@ -530,7 +527,7 @@ function App() {
                 }}
                 onCompositionStart={() => { composing.current = true; cancelAutoSend(); }}
                 onCompositionEnd={() => { composing.current = false; }}
-                placeholder={plan ? 'Add a detail or correct your request' : 'Say what you need and where'}
+                placeholder={t(plan ? 'addDetail' : 'sayNeed')}
                 onKeyDown={event => {
                   if (event.key === 'Escape') cancelAutoSend();
                   if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
@@ -540,7 +537,7 @@ function App() {
                 }}
                 aria-describedby="dictation-help" />
               <button className="primary send" type="submit" disabled={!!busy || !draft.trim()}>
-                {busy === 'interpret' ? 'Reading…' : 'Send'}
+                {t(busy === 'interpret' ? 'reading' : 'send')}
                 {busy === 'interpret' ? <LoaderCircle size={16} className="spin" aria-hidden="true" /> : <ArrowRight size={16} aria-hidden="true" />}
               </button>
             </div>
@@ -548,28 +545,27 @@ function App() {
               <label className="auto-send"><input type="checkbox" checked={autoSend} onChange={event => {
                 cancelAutoSend();
                 setAutoSend(event.target.checked);
-              }} /> Auto-send pasted text</label>
-              <span className="small muted" id="dictation-help">{plan && !missing.length ? <>Say <span lang={speechLocale(language)}>“{regional[language]?.confirm || (language === 'hi' ? 'खोज शुरू करो' : language === 'hinglish' ? 'सर्च करो' : 'confirm search')}”</span> when ready.</>
-                : 'Press Enter to send. Leave out patient names and IDs.'}</span>
+              }} /> {t('autoSend')}</label>
+              <span className="small muted" id="dictation-help">{plan && !missing.length ? t('sayConfirm', { command: confirmCommand }) : t('sendHint')}</span>
             </div>
           </form>}
-          {plan && !missing.length && <a className="review-jump" href="#request-title">Review before searching <ArrowRight size={16} aria-hidden="true" /></a>}
+          {plan && !missing.length && <a className="review-jump" href="#request-title">{t('reviewJump')} <ArrowRight size={16} aria-hidden="true" /></a>}
           {error && <div className="error" role="alert"><CircleAlert size={18} aria-hidden="true" />{error}</div>}
           {audioNotice && <div className="error" role="status"><Volume2 size={18} aria-hidden="true" />{audioNotice}</div>}
           {!demo && !turns.length && <div className="examples">
-            <h3>What you can say</h3>
-            <ul><li>“{examples[0]}”</li><li>“Find blood centre contacts in Lucknow.”</li><li lang="hi">“दिल्ली में इस वीकेंड ब्लड डोनेशन कैंप ढूँढो।”</li></ul>
+            <h3>{t('examples')}</h3>
+            <ul>{['stockExample', 'directoryExample', 'campsExample'].map(key => <li key={key}>“{t(key)}”</li>)}</ul>
           </div>}
           {spokenReplies && ['loading', 'failed'].includes(voiceState) && <div className="voice-status" role="status">
-            {voiceState === 'loading' ? <button type="button" className="text-button" onClick={() => setDownloadDismissed(false)}>Voice download in progress</button>
-              : <button type="button" className="text-button" onClick={() => { setVoiceProgress({ stage: 'download' }); setDownloadDismissed(false); setReloadVoice(value => value + 1); }}>Retry spoken replies setup</button>}
+            {voiceState === 'loading' ? <button type="button" className="text-button" onClick={() => setDownloadDismissed(false)}>{t('downloadProgress')}</button>
+              : <button type="button" className="text-button" onClick={() => { setVoiceProgress({ stage: 'download' }); setDownloadDismissed(false); setReloadVoice(value => value + 1); }}>{t('retryVoice')}</button>}
           </div>}
         </section>
-        <RequestCard plan={plan} missing={missing} demo={demo} busy={busy} search={search} replay={replayRequest} />
+        <RequestCard plan={plan} missing={missing} demo={demo} busy={busy} search={search} replay={replayRequest} t={t} language={language} />
       </div>
-      {result && <button type="button" className="secondary view-previous" onClick={() => setScreen('results')}>View results <ArrowRight size={16} /></button>}
+      {result && <button type="button" className="secondary view-previous" onClick={() => setScreen('results')}>{t('viewResults')} <ArrowRight size={16} aria-hidden="true" /></button>}
       </>}
-      <footer><span>Independent prototype</span><a href={portal} target="_blank" rel="noreferrer">Official e-RaktKosh stock search <ArrowUpRight size={16} aria-hidden="true" /></a></footer>
+      <footer><span>{t('prototype')}</span><a href={portal} target="_blank" rel="noreferrer">{t('official')} <ArrowUpRight size={16} aria-hidden="true" /></a></footer>
     </main>
   </>;
 }
